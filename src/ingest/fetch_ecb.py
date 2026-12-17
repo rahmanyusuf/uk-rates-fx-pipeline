@@ -88,10 +88,12 @@ def main():
 
     lines = response.text.strip().splitlines()
     if len(lines) <= 1:
-        print("ERROR: ECB returned no data rows")
-        sys.exit(1)
+        #ECB returns 200 with header only when the range has no working days
+        #weekends/holidays. Not a failure: missing working days are caught by DQ gap checks.
+        print(f"No new data for {start} to {end}")
+        sys.exit(0)
 
-    run_date = date.today().isoformat()
+    run_date = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     raw_path = save_raw(response.content, args.out_dir, run_date)
     manifest_path = write_manifest(
         response, raw_path.parent, start, end, len(lines) - 1
