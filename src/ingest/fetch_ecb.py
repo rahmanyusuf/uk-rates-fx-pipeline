@@ -1,5 +1,7 @@
 import sys
 import time
+from datetime import date
+from pathlib import Path
 
 import requests
 
@@ -27,6 +29,13 @@ def fetch(start, end):
     print("ERROR: ECB request failed after all retries")
     sys.exit(1)
 
+def save_raw(content, out_dir, run_date):
+    folder = Path(out_dir) / "ecb_exr" /run_date
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "raw.csv"
+    path.write_bytes(content)
+    return path
+
 
 def main():
     response = fetch("2026-12-01", "2026-12-12")
@@ -40,7 +49,10 @@ def main():
         print("ERROR: ECB returned no data rows")
         sys.exit(1)
 
-    print(f"OK: fetched {len(lines) - 1} rows from {response.url}")
+    run_date = date.today().isoformat()
+    path = save_raw(response.content, "out", run_date)
+    
+    print(f"OK: fetched {len(lines) - 1} rows to {path}")
         
         
 if __name__ == "__main__":
