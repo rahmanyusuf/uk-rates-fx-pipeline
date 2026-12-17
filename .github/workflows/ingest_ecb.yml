@@ -1,0 +1,50 @@
+name: Ingest ECB FX
+
+on:
+  schedule:
+    - cron: "30 15 * * 1-5"   # 15:30 UTC, Mon–Fri (after ECB publishes ~16:00 CET)
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "Start date YYYY-MM-DD (blank = 10 days ago)"
+        required: false
+      end:
+        description: "End date YYYY-MM-DD (blank = today)"
+        required: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Fetch ECB data
+        env:
+          START: ${{ inputs.start }}
+          END: ${{ inputs.end }}
+        run: |
+          ARGS=""
+          if [ -n "$START" ]; then ARGS="$ARGS --start $START"; fi
+          if [ -n "$END" ]; then ARGS="$ARGS --end $END"; fi
+          python src/ingest/fetch_ecb.py $ARGS
+
+      - uses: databricks/setup-cli@main
+
+      - name: Upload to landing Volume
+        run: |
+          if [ -d out/ecb_exr ]; then
+            databricks fs cp -r out/ecb_exr dbfs:/Volumes/fx/bronze/landing/ecb_exr
+          else
+            echo "No new files to upload"
+          fi
