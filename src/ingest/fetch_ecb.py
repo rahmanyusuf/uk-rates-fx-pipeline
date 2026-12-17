@@ -1,7 +1,9 @@
 import sys
 import time
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
+import hashlib
+import json
 
 import requests
 
@@ -36,9 +38,26 @@ def save_raw(content, out_dir, run_date):
     path.write_bytes(content)
     return path
 
+def write_manifest(response, folder, start, end, row_count):
+    manifest = {
+        "source": "ecb_exr", 
+        "source_url": response.url,
+        "fetched_at_utc": datetime.now(timezone.utc).isoformat(),
+        "http_status": response.status_code,
+        "start_period": start,
+        "end_period": end,
+        "row_count": row_count,
+        "sha256": hashlib.sha256(response.content).hexdigest()
+    }
+    
+    path = folder / "manifest.json"
+    with open(path, "w") as f:
+        json.dump(manifest, f, indent=2)
+    return path
 
 def main():
-    response = fetch("2026-12-01", "2026-12-12")
+    start, end = "2026-12-01", "2026-12-12"
+    response = fetch(start, end)
     
     if response.status_code != 200:
         print(f"ERROR: ECB returned {response.status_code}: {response.text[:300]}")
@@ -50,9 +69,10 @@ def main():
         sys.exit(1)
 
     run_date = date.today().isoformat()
-    path = save_raw(response.content, "out", run_date)
+    raw_path = save_raw(response.content, "out", run_date)
+    manifest_path = write_manifest(response, raw_path.parent, start, end, len(lines) - 1)
     
-    print(f"OK: fetched {len(lines) - 1} rows to {path}")
+    print(f"OK: saved {len(lines) - 1} rows to {raw_path} (manifest: {manifest_path})")
         
         
 if __name__ == "__main__":
