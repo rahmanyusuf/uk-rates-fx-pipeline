@@ -15,14 +15,14 @@ on:
 jobs:
   ingest:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30   # covers the fetch plus waiting for the databricks job
     env:
       DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
       DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
 
@@ -48,3 +48,9 @@ jobs:
           else
             echo "No new files to upload"
           fi
+
+      # bronze -> silver -> gold -> dq, waits for it to finish so a failed job fails this run
+      # skipped on weekend/holiday ranges where nothing was uploaded
+      - name: Run Databricks pipeline
+        if: hashFiles('out/ecb_exr/**') != ''
+        run: databricks jobs run-now ${{ vars.DATABRICKS_JOB_ID }}
