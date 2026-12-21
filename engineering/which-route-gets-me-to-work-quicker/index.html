@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Which Route Gets Me to Work Quicker? | Yusuf Rahman</title>
+<meta name="description" content="Two routes with the same average journey time can give very different chances of being on time. Euclidean vs Manhattan distance, the KS distance and the chi-square test, explained with a commute.">
+<link rel="canonical" href="https://yusufmorahman.com/engineering/which-route-gets-me-to-work-quicker/">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Yusuf Rahman">
+<meta property="og:title" content="Which Route Gets Me to Work Quicker?">
+<meta property="og:description" content="Two routes with the same average journey time can give very different chances of being on time. Euclidean vs Manhattan distance, the KS distance and the chi-square test, explained with a commute.">
+<meta property="og:url" content="https://yusufmorahman.com/engineering/which-route-gets-me-to-work-quicker/">
+<meta property="og:image" content="https://yusufmorahman.com/engineering/which-route-gets-me-to-work-quicker/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="en_GB">
+<meta name="author" content="Yusuf Rahman">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Which Route Gets Me to Work Quicker?", "description": "Two routes with the same average journey time can give very different chances of being on time. Euclidean vs Manhattan distance, the KS distance and the chi-square test, explained with a commute.", "datePublished": "2026-12-18", "author": {"@type": "Person", "name": "Yusuf Rahman", "alternateName": "Yusuf Mo Rahman", "url": "https://yusufmorahman.com/"}, "image": "https://yusufmorahman.com/engineering/which-route-gets-me-to-work-quicker/og.jpg", "mainEntityOfPage": "https://yusufmorahman.com/engineering/which-route-gets-me-to-work-quicker/"}</script>
+<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#232322" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="top">
+<button class="burger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="rail"><span></span><span></span><span></span></button>
+<a class="brand" href="/#about" aria-label="Yusuf Rahman home"><span class="brand-mark" aria-hidden="true">YR</span><span class="brand-name">Yusuf Rahman</span></a>
+</header>
+<div class="rail" id="rail" role="navigation" aria-label="Sections">
+<button class="close" type="button" aria-label="Close menu">&times;</button>
+<ul><li><a href="/#about">About</a></li><li><a href="/#experience">Experience</a></li><li><a href="/#projects">Projects</a></li><li><a href="/#property">Property</a></li><li class="rail-low"><a href="/engineering/" aria-current="page">Engineering</a></li><li><a href="/meditations/">Meditations</a></li><li><a href="/#contact">Contact</a></li></ul>
+</div>
+<div class="scrim"></div>
+<main>
+<section id="which-route-gets-me-to-work-quicker" class="article">
+<p class="crumb"><a href="/engineering/">&larr; All engineering</a></p>
+<h2 class="art-title">Which Route Gets Me to Work Quicker?</h2>
+<p class="art-meta">18 December 2026 &middot; 2 min read</p>
+<nav class="toc" aria-label="Contents"><p class="toc-label">Contents</p><ol><li><a href="#rt-straight-line-or-city-grid">Straight line or city grid?</a></li><li><a href="#rt-same-average-different-results">Same average, different results</a></li><li><a href="#rt-compare-the-whole-distribution">Compare the whole distribution</a></li><li><a href="#rt-is-the-difference-real-or-just-luck">Is the difference real, or just luck?</a></li><li><a href="#rt-the-takeaway">The takeaway</a></li></ol></nav>
+<div class="art-body">
+<p>Two routes can have the same average journey time and still give you very different chances of getting to work on time.</p>
+<h3 id="rt-straight-line-or-city-grid"><span class="n">1.</span> Straight line or city grid? <a class="anchor" href="#rt-straight-line-or-city-grid" aria-label="Link to this section">#</a></h3>
+<p>Start with two points on a grid, 3 squares across and 4 squares up. How far apart are they?</p>
+<p>In a straight line the distance is 5. That&rsquo;s the Euclidean distance. Along the grid, the way a taxi drives city blocks, it&rsquo;s 3 + 4 = 7. That&rsquo;s the Manhattan distance.</p>
+<figure class="fig">
+<p class="fig-title">Same two points: 5 in a straight line, 7 along the grid</p>
+<svg class="cl-svg" viewBox="0 0 360 380" style="max-width:360px" role="img" aria-label="Home and work are 3 squares across and 4 up. The straight line between them is 5; the path along the grid is 3 plus 4, which is 7.">
+<g class="cl-grid"><line x1="60" y1="50" x2="60" y2="330"/><line x1="130" y1="50" x2="130" y2="330"/><line x1="200" y1="50" x2="200" y2="330"/><line x1="270" y1="50" x2="270" y2="330"/><line x1="60" y1="330" x2="270" y2="330"/><line x1="60" y1="260" x2="270" y2="260"/><line x1="60" y1="190" x2="270" y2="190"/><line x1="60" y1="120" x2="270" y2="120"/><line x1="60" y1="50" x2="270" y2="50"/></g>
+<polyline class="cl-s3" points="60,330 270,330 270,50"/>
+<line class="cl-s1" x1="60" y1="330" x2="270" y2="50"/>
+<circle class="cl-dot" cx="60" cy="330" r="7"/><circle class="cl-dot" cx="270" cy="50" r="7"/>
+<text class="cl-b" x="46" y="335" text-anchor="end">Home</text>
+<text class="cl-b" x="284" y="55">Work</text>
+<text class="cl-m" x="165" y="362" text-anchor="middle">3 across</text>
+<text class="cl-m" x="282" y="195">4 up</text>
+</svg>
+<div class="cl-legend"><span><i class="s1"></i>Straight line (Euclidean): 5</span><span><i class="s3"></i>City grid (Manhattan): 3 + 4 = 7</span></div>
+</figure>
+<p>Both answers are right. How far apart two things are depends on how you measure, and the same is true when you compare two routes to work.</p>
+<h3 id="rt-same-average-different-results"><span class="n">2.</span> Same average, different results <a class="anchor" href="#rt-same-average-different-results" aria-label="Link to this section">#</a></h3>
+<ul><li><strong>Route A:</strong> 20 minutes on Monday, 40 on Tuesday.</li><li><strong>Route B:</strong> 30 minutes on both days.</li></ul>
+<p>Both average 30 minutes. Now say you must arrive within 35 minutes. Route A gets you there on one day out of two. Route B gets you there both days.</p>
+<p><span class="pull">The average hides the spread, and the spread is what decides whether you&rsquo;re late.</span></p>
+<h3 id="rt-compare-the-whole-distribution"><span class="n">3.</span> Compare the whole distribution <a class="anchor" href="#rt-compare-the-whole-distribution" aria-label="Link to this section">#</a></h3>
+<p>Instead of one average, look at what share of trips are finished by each time:</p>
+<figure class="fig">
+<p class="fig-title">By the 35-minute deadline, Route B has finished every trip and Route A half</p>
+<p class="fig-sub">Share of trips finished by each minute</p>
+<svg class="cl-svg" viewBox="0 0 420 300" style="max-width:520px" role="img" aria-label="Route A: half of trips finished by 20 minutes, all by 40. Route B: all trips finished at 30 minutes. At the 35 minute deadline Route B is at 100 percent and Route A at 50 percent, a gap of 50 points.">
+<line class="cl-gl" x1="50" x2="400" y1="250.0" y2="250.0"/><text class="cl-m" x="42" y="255.0" text-anchor="end">0%</text><line class="cl-gl" x1="50" x2="400" y1="140.0" y2="140.0"/><text class="cl-m" x="42" y="145.0" text-anchor="end">50%</text><line class="cl-gl" x1="50" x2="400" y1="30.0" y2="30.0"/><text class="cl-m" x="42" y="35.0" text-anchor="end">100%</text><text class="cl-m" x="108.3" y="272" text-anchor="middle">20</text><text class="cl-m" x="225.0" y="272" text-anchor="middle">30</text><text class="cl-m" x="341.7" y="272" text-anchor="middle">40</text>
+<line class="cl-dl" x1="283.3" x2="283.3" y1="14" y2="250"/>
+<text class="cl-m cl-sm" x="283.3" y="10" text-anchor="middle">Deadline: 35 min</text>
+<polyline class="cl-s2 cl-step" points="50.0,250.0 108.3,250.0 108.3,140.0 341.7,140.0 341.7,30.0 400.0,30.0"/>
+<polyline class="cl-s1 cl-step" points="50.0,250.0 225.0,250.0 225.0,30.0 400.0,30.0"/>
+<line class="cl-gap" x1="289.3" x2="289.3" y1="30.0" y2="140.0"/><line class="cl-gap" x1="284.3" x2="294.3" y1="30.0" y2="30.0"/><line class="cl-gap" x1="284.3" x2="294.3" y1="140.0" y2="140.0"/>
+<text class="cl-b cl-sm" x="217.0" y="78.4" text-anchor="end">Route B</text>
+<text class="cl-m cl-sm" x="166.7" y="130.0" text-anchor="middle">Route A</text>
+<text class="cl-m" x="400" y="294" text-anchor="end">Minutes</text>
+</svg>
+<div class="cl-legend"><span><i class="s1"></i>Route B</span><span><i class="s2"></i>Route A</span></div>
+<p class="fig-foot">The orange bar marks the 50-point gap at the deadline.</p>
+</figure>
+<p>The largest gap between the two routes is 50 percentage points. It holds the whole way from 20 to 40 minutes: first Route A is ahead, then Route B. That largest gap is called the Kolmogorov–Smirnov (KS) distance.</p>
+<p>It&rsquo;s the straight line and the city grid again. Measured by the average, the routes are identical. Measured by KS, they&rsquo;re far apart. Neither is wrong: they answer different questions, so pick the one that matches the decision you need to make.</p>
+<h3 id="rt-is-the-difference-real-or-just-luck"><span class="n">4.</span> Is the difference real, or just luck? <a class="anchor" href="#rt-is-the-difference-real-or-just-luck" aria-label="Link to this section">#</a></h3>
+<p>A gap tells you two things are different. It doesn&rsquo;t tell you whether the difference is real or just a lucky run. That&rsquo;s the job of a goodness-of-fit test: it checks how well what actually happened fits what you expected.</p>
+<p>Take Route A. With a 35-minute deadline you&rsquo;d expect to make it half the time, so 10 days out of 20. One month you make it 15 times. Has Route A got more reliable, or were you just lucky?</p>
+<figure class="fig">
+<p class="fig-title">Route A: expected on time 10 days out of 20, observed 15</p>
+<div class="wf" role="img" aria-label="Expected: 10 of 20 days on time. Observed: 15 of 20 days on time."><div class="wf-row"><div class="wf-lab"><b>Expected</b><span>10 of 20 on time</span></div><div class="wf-cells"><i class="s2"></i><i class="s2"></i><i class="s2"></i><i class="s2"></i><i class="s2"></i><i class="s2"></i><i class="s2"></i><i class="s2"></i><i class="s2"></i><i class="s2"></i><i class="late"></i><i class="late"></i><i class="late"></i><i class="late"></i><i class="late"></i><i class="late"></i><i class="late"></i><i class="late"></i><i class="late"></i><i class="late"></i></div></div><div class="wf-row"><div class="wf-lab"><b>Observed</b><span>15 of 20 on time</span></div><div class="wf-cells"><i class="s1"></i><i class="s1"></i><i class="s1"></i><i class="s1"></i><i class="s1"></i><i class="s1"></i><i class="s1"></i><i class="s1"></i><i class="s1"></i><i class="s1"></i><i class="s1"></i><i class="s1"></i><i class="s1"></i><i class="s1"></i><i class="s1"></i><i class="late"></i><i class="late"></i><i class="late"></i><i class="late"></i><i class="late"></i></div></div></div>
+<div class="cl-legend"><span><i class="s2"></i>On time (expected)</span><span><i class="s1"></i>On time (observed)</span><span><i class="late"></i>Late</span></div>
+</figure>
+<p>Pearson&rsquo;s chi-square test compares what you saw with what you expected:</p>
+<p class="eq">&chi;&sup2; = (15 &minus; 10)&sup2; / 10 + (5 &minus; 10)&sup2; / 10 = 2.5 + 2.5 = 5.0</p>
+<p>That&rsquo;s above the 3.84 threshold (p ≈ 0.025), so a month this good would happen by luck only about 1 time in 40. Something has probably changed, such as roadworks finishing or a new bus lane.</p>
+<p>The KS distance can be tested the same way: the bigger the largest gap between two curves, the less likely it is to be down to chance.</p>
+<h3 id="rt-the-takeaway"><span class="n">5.</span> The takeaway <a class="anchor" href="#rt-the-takeaway" aria-label="Link to this section">#</a></h3>
+<p>Averages hide the spread. When a deadline matters, look at the whole distribution. The same goes for delivery times, server response times and exam results: the average is where you start, not where you stop.</p>
+<p><span class="pull">Neither route is quicker. One is reliable.</span></p>
+</div>
+<p class="art-end"><a href="#which-route-gets-me-to-work-quicker">&uarr; Top</a><a href="/engineering/">&larr; All engineering</a></p>
+</section>
+</main>
+<footer><span>&copy; 2026 yusufmorahman.com</span><span class="foot-links"><a href="mailto:rahman-yusuf@outlook.com">Email</a><a href="https://www.linkedin.com/in/rahman-yusuf" target="_blank" rel="noopener">LinkedIn</a><a href="https://github.com/rahmanyusuf" target="_blank" rel="noopener">GitHub</a></span></footer>
+<script src="/script.js" defer></script>
+</body>
+</html>
