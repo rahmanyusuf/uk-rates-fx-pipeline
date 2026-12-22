@@ -45,6 +45,8 @@ resources:
           run_if: ALL_SUCCESS
           timeout_seconds: 0
       email_notifications:
+        on_failure:
+          - rahman-yusuf@outlook.com
         no_alert_for_skipped_runs: false
       max_concurrent_runs: 1
       parent_path: /Workspace/Users/rahman-yusuf@outlook.com
