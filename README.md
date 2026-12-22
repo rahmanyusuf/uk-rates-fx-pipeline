@@ -20,7 +20,7 @@ Work in progress: a pipeline for ECB FX reference rates and Bank of England yiel
 | D | Bronze: Auto Loader into Delta, with reconciliation | ✅ |
 | E | Silver: typed, de-duplicated rates | ✅ |
 | F | Gold: GBP cross rates, returns, volatility | ✅ |
-| G | Data quality checks | ✅ Stale-rate check needs a pegged-currency exclusion (see below) |
+| G | Data quality checks | ✅ ISK stale-rate cause still to confirm |
 | H | Tests for the data quality checks | ✅ |
 | I | Orchestration: Databricks job triggered by GitHub Actions | ✅ Job defined in the UI; export to an Asset Bundle still to do |
 | — | Bank of England yield curves | Planned |
@@ -178,7 +178,7 @@ Each check is a query that returns the **failing** rows; no rows means a pass. E
 | `silver_missing_working_days` | error | A currency missing on a TARGET working day while active |
 | `silver_unexpected_dates` | warning | Data on a weekend or TARGET holiday |
 | `silver_discontinued_currencies` | warning | A currency that has stopped being published, reported once rather than as a daily gap |
-| `silver_stale_rates` | warning | The same rate three working days in a row |
+| `silver_stale_rates` | warning | The same rate three working days in a row (pegged currencies excluded) |
 | `gold_unique_keys` | error | Duplicates in the GBP rates |
 | `gold_return_outliers` | warning | A daily move more than 5× the previous day's 20-day volatility (yesterday's vol is used so today's move can't inflate its own threshold) |
  
@@ -189,7 +189,7 @@ Each check is a query that returns the **failing** rows; no rows means a pass. E
 | Warning | Result | Status |
 |---|---|---|
 | `silver_discontinued_currencies` | 1: BGN, last published 2025-12-31 | Expected: Bulgaria adopted the euro on 1 Jan 2026 |
-| `silver_stale_rates` | ~319 rows | **BGN: 253** — pegged to the euro at a fixed 1.95583, so a constant rate is expected; to be excluded. **ISK: 58** — under investigation (possibly coarse quoting precision rather than a stale feed). **DKK 5, RON 2, NZD 1** — isolated repeats in tightly managed currencies, realistic |
+| `silver_stale_rates` | ~66 rows | **BGN** (253 rows before the fix) is now **excluded**: it was pegged to the euro at a fixed 1.95583, so a constant rate is expected. Pegged currencies are listed with their reason in `PEGGED_CURRENCIES` in `fx_checks.py`. **ISK: 58** — under investigation (possibly coarse quoting precision rather than a stale feed). **DKK 5, RON 2, NZD 1** — isolated repeats in tightly managed currencies, realistic |
 | `gold_return_outliers` | ~28 rows | Mostly real market events, not bad data. **2025-04-03:** USD and six USD-linked Asian currencies at once, the day after the US tariff announcement. **2025-04-04:** CHF (safe-haven demand) and AUD. **2025-03-19:** TRY at 13.5σ, the lira's crash after the Istanbul mayor's detention. Remaining single-currency days sit at 5–7σ, consistent with fat-tailed FX moves |
  
 ## 7. Tests (`tests/tests_dq_checks`)
@@ -260,7 +260,7 @@ The real tables are never modified. Tests are run before committing any change t
  
 ## Next
  
-- Exclude pegged currencies from the stale check; confirm the ISK cause
+- Confirm the cause of ISK's repeated rates
 - Add a spike-and-revert check: a large move reversed the next day is the signature of a bad data point, whereas real moves persist
 - Export the Databricks job to an Asset Bundle so the pipeline definition lives in the repo
 - Unit tests for the fetch script (retries, exit codes, weekend handling)

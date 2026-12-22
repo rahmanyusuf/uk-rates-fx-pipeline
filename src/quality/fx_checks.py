@@ -10,6 +10,14 @@ PROD_TABLES = {
 }
 
 
+# currencies whose rate is fixed by design - a repeated rate is expected, not a stale feed
+# keep the reason next to each one so it's clear why it's excluded
+PEGGED_CURRENCIES = {
+    "BGN": "pegged to EUR at 1.95583 until euro adoption on 1 Jan 2026",
+}
+PEGGED_SQL_LIST = ", ".join(f"'{c}'" for c in PEGGED_CURRENCIES)
+
+
 def easter_sunday(year):
     # anonymous gregorian algorithm - works out easter for any year
     a = year % 19
@@ -165,7 +173,7 @@ CHECKS = [
     ),
     # same rate three working days in a row - usually means a feed has stopped updating
     # compares each day to the two days before it for the same currency
-    # known issue: pegged currencies like BGN trip this every day, needs an exclusion list
+    # pegged currencies (PEGGED_CURRENCIES) are excluded - their rate is meant to stay the same
     (
         "silver_stale_rates",
         "silver",
@@ -176,6 +184,9 @@ CHECKS = [
                    LAG(rate_per_eur, 1) OVER w AS prev1,
                    LAG(rate_per_eur, 2) OVER w AS prev2
             FROM {silver}
+            WHERE currency NOT IN ("""
+        + PEGGED_SQL_LIST
+        + """)
             WINDOW w AS (PARTITION BY currency ORDER BY rate_date)
         )
         SELECT currency, rate_date, rate_per_eur
