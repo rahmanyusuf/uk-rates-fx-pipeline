@@ -1,4 +1,10 @@
 # UK Rates & FX Pipeline
+
+[![Ingest ECB FX](https://github.com/rahmanyusuf/uk-rates-fx-pipeline/actions/workflows/ingest_ecb.yml/badge.svg)](https://github.com/rahmanyusuf/uk-rates-fx-pipeline/actions/workflows/ingest_ecb.yml)
+![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
+![Databricks](https://img.shields.io/badge/Databricks-Delta%20Lake-FF3621?logo=databricks&logoColor=white)
+![PySpark](https://img.shields.io/badge/PySpark-E25A1C?logo=apachespark&logoColor=white)
+![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
  
 Work in progress: a pipeline for ECB FX reference rates and Bank of England yield curves on Databricks.
  
@@ -14,7 +20,7 @@ Work in progress: a pipeline for ECB FX reference rates and Bank of England yiel
 | D | Bronze: Auto Loader into Delta, with reconciliation | ✅ |
 | E | Silver: typed, de-duplicated rates | ✅ |
 | F | Gold: GBP cross rates, returns, volatility | ✅ |
-| G | Data quality checks | ✅ Two findings under investigation |
+| G | Data quality checks | ✅ Stale-rate check needs a pegged-currency exclusion (see below) |
 | H | Tests for the data quality checks | ✅ |
 | I | Orchestration: Databricks job triggered by GitHub Actions | ✅ Job defined in the UI; export to an Asset Bundle still to do |
 | — | Bank of England yield curves | Planned |
@@ -25,7 +31,7 @@ Work in progress: a pipeline for ECB FX reference rates and Bank of England yiel
 ECB Data Portal API
         │
         ▼
-GitHub Actions (weekdays 15:30 UTC)
+GitHub Actions (weekdays 15:47 UTC)
   ├─ src/ingest/fetch_ecb.py  →  raw.csv + manifest.json
   ├─ databricks fs cp         →  Unity Catalog Volume
   └─ databricks jobs run-now  →  Databricks job (waits for it to finish)
@@ -83,7 +89,7 @@ out/ecb_exr/20261217T182615Z/
  
 ## 2. Orchestration (`.github/workflows/ingest_ecb.yml`)
  
-GitHub Actions runs the whole pipeline **Monday–Friday at 15:30 UTC**, after the ECB publishes at around 16:00 CET:
+GitHub Actions runs the whole pipeline **Monday–Friday at 15:47 UTC**, after the ECB publishes at around 16:00 CET:
  
 1. Run the fetch script
 2. Upload the run folder to `/Volumes/fx/bronze/landing/ecb_exr/` with the Databricks CLI
@@ -183,10 +189,10 @@ Each check is a query that returns the **failing** rows; no rows means a pass. E
 | Warning | Result | Status |
 |---|---|---|
 | `silver_discontinued_currencies` | 1: BGN, last published 2025-12-31 | Expected: Bulgaria adopted the euro on 1 Jan 2026 |
-| `silver_stale_rates` | ~319 rows | Under investigation. Most are BGN, which was pegged to the euro at a fixed rate, so the check needs to exclude pegged currencies. The remainder still to be identified |
-| `gold_return_outliers` | ~28 rows | Under investigation: checking whether they cluster on specific dates (real market events) or are isolated (possible data errors) |
+| `silver_stale_rates` | ~319 rows | **BGN: 253** — pegged to the euro at a fixed 1.95583, so a constant rate is expected; to be excluded. **ISK: 58** — under investigation (possibly coarse quoting precision rather than a stale feed). **DKK 5, RON 2, NZD 1** — isolated repeats in tightly managed currencies, realistic |
+| `gold_return_outliers` | ~28 rows | Mostly real market events, not bad data. **2025-04-03:** USD and six USD-linked Asian currencies at once, the day after the US tariff announcement. **2025-04-04:** CHF (safe-haven demand) and AUD. **2025-03-19:** TRY at 13.5σ, the lira's crash after the Istanbul mayor's detention. Remaining single-currency days sit at 5–7σ, consistent with fat-tailed FX moves |
  
-## 7. Tests (`tests/test_dq_checks`)
+## 7. Tests (`tests/tests_dq_checks`)
  
 Each test copies the real tables into a separate `fx.dq_test` schema, **breaks the data in one specific way**, and checks that the matching DQ check finds **exactly one more** failure than on the clean copy. Measuring the change rather than an absolute count means the tests work even though the real data already has legitimate warnings.
  
@@ -213,9 +219,10 @@ The real tables are never modified. Tests are run before committing any change t
  
 - **Unrecognised parameters are silently ignored.** Sending `startperiod` instead of `startPeriod` returned a 200 with the full history since 1999 instead of an error. A successful status code doesn't mean the data is what was asked for.
 - **Weekend and holiday ranges return 200 with only a header row**, not an error. The script treats this as "no new data" and exits 0.
-- **An invalid dataset returns `<FILL IN>`**, treated as a failure without retrying.
+- **An invalid dataset returns a 4xx client error**, treated as a failure without retrying.
 - **The API is sometimes slow.** Requests took over 30 seconds. The script uses a 90-second read timeout and retries timeouts and 5xx errors up to 3 times with backoff (5s, then 10s). 4xx errors are not retried.
 - **The first scheduled run failed for reasons outside the pipeline.** The GitHub Actions runner couldn't reach github.com while checking out the repo, a transient platform issue. The failure alert fired as designed, and no data was lost: the 10-day fetch window means the next run picks up the missed day automatically.
+- **GitHub Actions schedules are best-effort, not exact.** The first unattended runs started 4–7 hours after their 15:30 UTC slot (one ran at 22:42). GitHub queues scheduled workflows and doesn't guarantee start times, especially on round-minute slots many workflows share, so the schedule was moved to an off-peak minute (15:47). This is acceptable for daily reference rates: the data is still the same day's, the 10-day window recovers a skipped run, and the freshness check fails the pipeline if data stops arriving.
 - **Published rates are stable.** Across overlapping downloads, no currency/date has ever had two different values.
 - **All observations have status `A` (normal) and no rates are empty.**
 - **Row counts match the TARGET calendar exactly.** Expected rows = TARGET working days × active currencies:
@@ -245,15 +252,20 @@ The real tables are never modified. Tests are run before committing any change t
 │   └── quality/
 │       └── fx_checks.py          # DQ checks + TARGET calendar
 ├── tests/
-│   └── test_dq_checks.ipynb
+│   └── tests_dq_checks.ipynb
+├── LICENSE
 ├── requirements.txt
 └── README.md
 ```
  
 ## Next
  
-- Investigate the stale-rate and outlier findings; exclude pegged currencies from the stale check
+- Exclude pegged currencies from the stale check; confirm the ISK cause
+- Add a spike-and-revert check: a large move reversed the next day is the signature of a bad data point, whereas real moves persist
 - Export the Databricks job to an Asset Bundle so the pipeline definition lives in the repo
 - Unit tests for the fetch script (retries, exit codes, weekend handling)
 - Bank of England yield curves
- 
+
+## License
+
+[MIT](LICENSE)
