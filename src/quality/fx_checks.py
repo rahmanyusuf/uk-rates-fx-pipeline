@@ -17,6 +17,20 @@ PEGGED_CURRENCIES = {
 }
 PEGGED_SQL_LIST = ", ".join(f"'{c}'" for c in PEGGED_CURRENCIES)
 
+# how many working days in a row the same rate counts as stale
+STALE_DAYS_DEFAULT = 3
+
+# currencies quoted so coarsely that a repeated rate is normal - they get a longer threshold
+# (not excluded like pegs: they float, so a genuinely frozen feed should still be caught)
+COARSE_QUOTED_CURRENCIES = {
+    "ISK": (10, "quoted to 1 decimal place (~0.15% steps at ~136/EUR), often unchanged for several days"),
+}
+STALE_THRESHOLD_SQL = (
+    "CASE currency "
+    + " ".join(f"WHEN '{c}' THEN {days}" for c, (days, _) in COARSE_QUOTED_CURRENCIES.items())
+    + f" ELSE {STALE_DAYS_DEFAULT} END"
+)
+
 
 def easter_sunday(year):
     # anonymous gregorian algorithm - works out easter for any year
@@ -171,27 +185,36 @@ CHECKS = [
         HAVING MAX(rate_date) < (SELECT MAX(rate_date) FROM {silver})
         """,
     ),
-    # same rate three working days in a row - usually means a feed has stopped updating
-    # compares each day to the two days before it for the same currency
+    # same rate N working days in a row - usually means a feed has stopped updating
+    # N = 3 by default, longer for coarsely quoted currencies (COARSE_QUOTED_CURRENCIES)
     # pegged currencies (PEGGED_CURRENCIES) are excluded - their rate is meant to stay the same
+    # gaps and islands: the difference of two row numbers is constant within a run of identical rates,
+    # so it groups each run; run_pos is the row's position in its run, flagged once it reaches N
     (
         "silver_stale_rates",
         "silver",
         "warning",
         """
-        WITH s AS (
+        WITH numbered AS (
             SELECT currency, rate_date, rate_per_eur,
-                   LAG(rate_per_eur, 1) OVER w AS prev1,
-                   LAG(rate_per_eur, 2) OVER w AS prev2
+                   ROW_NUMBER() OVER (PARTITION BY currency ORDER BY rate_date)
+                 - ROW_NUMBER() OVER (PARTITION BY currency, rate_per_eur ORDER BY rate_date) AS run_group
             FROM {silver}
             WHERE currency NOT IN ("""
         + PEGGED_SQL_LIST
         + """)
-            WINDOW w AS (PARTITION BY currency ORDER BY rate_date)
+        ),
+        runs AS (
+            SELECT currency, rate_date, rate_per_eur,
+                   ROW_NUMBER() OVER (PARTITION BY currency, rate_per_eur, run_group ORDER BY rate_date) AS run_pos,
+                   """
+        + STALE_THRESHOLD_SQL
+        + """ AS threshold
+            FROM numbered
         )
-        SELECT currency, rate_date, rate_per_eur
-        FROM s
-        WHERE rate_per_eur = prev1 AND rate_per_eur = prev2
+        SELECT currency, rate_date, rate_per_eur, run_pos AS days_unchanged
+        FROM runs
+        WHERE run_pos >= threshold
         """,
     ),
     # same as silver - one row per currency per day in the gbp cross rates
