@@ -119,7 +119,7 @@ databricks bundle deploy     # upload the repo's files and update the job
 
 The definition was generated from the original UI-built job (`databricks bundle generate job`) and then bound to it (`databricks bundle deployment bind`), so deploying updates that same job and its ID, which the GitHub workflow uses, never changes.
 
-The job runs the copy of the notebooks that `deploy` uploads to `.bundle/uk-rates-fx-pipeline/files/`, not the Databricks Git folder, so **a code change reaches the pipeline only when it's deployed**. If the job were deleted, `bundle deploy` would recreate it from the repo.
+The job runs the copy of the notebooks that `deploy` uploads to `.bundle/uk-rates-fx-pipeline/files/`, not the Databricks Git folder. Deployment is automatic: **`.github/workflows/deploy_bundle.yml` validates and deploys the bundle on every push to `main` that touches the notebooks, `src/`, `resources/` or `databricks.yml`**, so merged code always reaches the pipeline. Deploys run one at a time, and a deploy that would delete or recreate a resource fails rather than going ahead unattended. If the job were deleted, `bundle deploy` would recreate it from the repo.
  
 **Backfilled so far:** 2025-01-01 → present.
  
@@ -260,7 +260,8 @@ The real tables are never modified. Tests are run before committing any change t
 ```
 ├── .github/
 │   └── workflows/
-│       └── ingest_ecb.yml        # schedule, fetch, upload, trigger job
+│       ├── ingest_ecb.yml        # schedule, fetch, upload, trigger job
+│       └── deploy_bundle.yml     # deploy the job on every push to main
 ├── notebooks/
 │   ├── bronze_ecb_exr.ipynb
 │   ├── silver_fx_rates.ipynb
@@ -284,7 +285,6 @@ The real tables are never modified. Tests are run before committing any change t
 ## Next
  
 - Add a spike-and-revert check: a large move reversed the next day is the signature of a bad data point, whereas real moves persist
-- Deploy the bundle automatically from GitHub Actions on every push to `main`, so merged code always reaches the pipeline
 - Unit tests for the fetch script (retries, exit codes, weekend handling)
 - Bank of England yield curves
 
