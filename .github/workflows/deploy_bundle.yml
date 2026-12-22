@@ -1,0 +1,40 @@
+name: Deploy Databricks bundle
+
+# redeploys the job whenever pipeline code or the job definition changes on main,
+# so the job always runs what's in the repo (no manual `databricks bundle deploy`)
+on:
+  push:
+    branches: [main]
+    paths:
+      - "notebooks/**"
+      - "src/**"
+      - "resources/**"
+      - "databricks.yml"
+      - ".github/workflows/deploy_bundle.yml"
+  workflow_dispatch:
+
+# one deploy at a time - a second push waits for the first to finish rather than racing it
+concurrency:
+  group: bundle-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: databricks/setup-cli@main
+
+      # fails the run if the bundle config is broken, before anything is changed
+      - name: Validate bundle
+        run: databricks bundle validate
+
+      # no --auto-approve: if a deploy would delete or recreate a resource, it fails here
+      # instead of doing it silently - that needs a human
+      - name: Deploy bundle
+        run: databricks bundle deploy
