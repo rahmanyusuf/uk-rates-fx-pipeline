@@ -184,7 +184,7 @@ Each check is a query that returns the **failing** rows; no rows means a pass. E
  
 **TARGET calendar:** the ECB doesn't publish on weekends or TARGET closing days (1 Jan, Good Friday, Easter Monday, 1 May, 25–26 Dec). The calendar is generated in code, with Easter calculated by the anonymous Gregorian algorithm, so the gap check never flags a legitimate holiday.
  
-**Latest results:** all error-level checks pass.
+**Latest results:** all error-level checks pass, and every warning has been investigated and explained below.
  
 | Warning | Result | Status |
 |---|---|---|
@@ -209,6 +209,8 @@ Each test copies the real tables into a separate `fx.dq_test` schema, **breaks t
 | `gold_unique_keys` | Duplicates one Gold row |
 | `gold_return_outliers` | Injects a 20% one-day move in GBP/EUR |
  
+**All 10 tests pass**, including after the stale-check rework (pegged-currency exclusion and per-currency thresholds).
+
 The real tables are never modified. Tests are run before committing any change to the checks, not as part of the daily job: they test the code, while the daily DQ checks test the data.
  
 ## Data notes
