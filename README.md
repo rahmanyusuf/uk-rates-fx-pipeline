@@ -22,7 +22,7 @@ Work in progress: a pipeline for ECB FX reference rates and Bank of England yiel
 | F | Gold: GBP cross rates, returns, volatility | ✅ |
 | G | Data quality checks | ✅ |
 | H | Tests for the data quality checks | ✅ |
-| I | Orchestration: Databricks job triggered by GitHub Actions | ✅ Job defined in the UI; export to an Asset Bundle still to do |
+| I | Orchestration: Databricks job defined as an Asset Bundle, triggered by GitHub Actions | ✅ |
 | — | Bank of England yield curves | Planned |
  
 ## Architecture
@@ -38,7 +38,7 @@ GitHub Actions (weekdays 15:47 UTC)
                                         │
         ┌───────────────────────────────┘
         ▼
-Databricks job: bronze → silver → gold → dq
+Databricks job: bronze → silver → gold → dq   (defined in databricks.yml + resources/)
         │
         ▼
 BRONZE  fx.bronze.ecb_exr_raw, fx.bronze.ecb_exr_manifests   (Auto Loader)
@@ -101,7 +101,25 @@ Details:
 - Databricks credentials are stored as GitHub repository secrets; the job ID as a repository variable
 - 30-minute timeout on the whole workflow, so a hung API call or job can't run forever
  
-The **Databricks job** runs four notebook tasks in sequence on serverless compute: `bronze → silver → gold → dq`. Each task only starts if the previous one succeeded, so a failed Silver can never produce a misleading Gold. Failure notifications are sent by email.
+The **Databricks job** runs four notebook tasks in sequence on serverless compute: `bronze → silver → gold → dq`. Each task only starts if the previous one succeeded, so a failed Silver can never produce a misleading Gold. Failures are emailed both by the job and by the GitHub workflow.
+
+### Job as code (Databricks Asset Bundle)
+
+The job is defined in the repo rather than only in the Databricks UI:
+
+| File | Contents |
+|---|---|
+| `databricks.yml` | Bundle name, target workspace, and where deployed files live |
+| `resources/fx_pipeline.job.yml` | The job: four notebook tasks, their dependencies, serverless compute, failure email |
+
+```bash
+databricks bundle validate   # check the definition
+databricks bundle deploy     # upload the repo's files and update the job
+```
+
+The definition was generated from the original UI-built job (`databricks bundle generate job`) and then bound to it (`databricks bundle deployment bind`), so deploying updates that same job and its ID, which the GitHub workflow uses, never changes.
+
+The job runs the copy of the notebooks that `deploy` uploads to `.bundle/uk-rates-fx-pipeline/files/`, not the Databricks Git folder, so **a code change reaches the pipeline only when it's deployed**. If the job were deleted, `bundle deploy` would recreate it from the repo.
  
 **Backfilled so far:** 2025-01-01 → present.
  
@@ -255,6 +273,9 @@ The real tables are never modified. Tests are run before committing any change t
 │       └── fx_checks.py          # DQ checks + TARGET calendar
 ├── tests/
 │   └── tests_dq_checks.ipynb
+├── resources/
+│   └── fx_pipeline.job.yml       # the Databricks job definition
+├── databricks.yml                # Asset Bundle config
 ├── LICENSE
 ├── requirements.txt
 └── README.md
@@ -263,7 +284,7 @@ The real tables are never modified. Tests are run before committing any change t
 ## Next
  
 - Add a spike-and-revert check: a large move reversed the next day is the signature of a bad data point, whereas real moves persist
-- Export the Databricks job to an Asset Bundle so the pipeline definition lives in the repo
+- Deploy the bundle automatically from GitHub Actions on every push to `main`, so merged code always reaches the pipeline
 - Unit tests for the fetch script (retries, exit codes, weekend handling)
 - Bank of England yield curves
 
