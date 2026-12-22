@@ -2,7 +2,7 @@ name: Ingest ECB FX
 
 on:
   schedule:
-    - cron: "30 15 * * 1-5"   # 15:30 UTC, Mon–Fri (after ECB publishes ~16:00 CET)
+    - cron: "47 15 * * 1-5"   # 15:47 UTC, Mon–Fri (after ECB publishes ~16:00 CET; off the round minute, which GitHub delays most)
   workflow_dispatch:
     inputs:
       start:
