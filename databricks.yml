@@ -1,0 +1,14 @@
+bundle:
+  name: uk-rates-fx-pipeline
+
+targets:
+  prod:
+    default: true
+    mode: production
+    workspace:
+      host: https://dbc-08eae84c-fd40.cloud.databricks.com
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}
+
+
+include:
+  - resources/*.yml
