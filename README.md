@@ -8,9 +8,7 @@
  
 A daily pipeline for UK market data on Databricks: ECB FX reference rates and Bank of England yield curves.
  
-**Built so far:** a fully automated daily pipeline for ECB euro FX reference rates. It fetches the data, loads it through Bronze → Silver → Gold Delta tables, runs data quality checks and alerts on failure, every weekday with no manual steps. The data quality checks have their own tests.
-
-**New:** Bank of England yield curves (gilt nominal and real curves, implied inflation, OIS) through the same Bronze → Silver → Gold → DQ pattern, with revision tracking. Built and tested against the BoE's published files; the first live run in Databricks is still to come (see [section 8](#8-bank-of-england-yield-curves)).
+Every weekday, with no manual steps, it fetches both sources, loads them through Bronze → Silver → Gold Delta tables on Databricks, runs data quality checks, and alerts on failure. ECB FX rates are converted to sterling cross rates, returns and volatility; Bank of England curves (gilt nominal and real yields, implied inflation, OIS) become benchmark rates and spreads, with every revision to history logged. The data quality checks have their own tests, and the job is defined as code and deployed automatically.
  
 ## Status
  
@@ -25,7 +23,7 @@ A daily pipeline for UK market data on Databricks: ECB FX reference rates and Ba
 | G | Data quality checks | ✅ |
 | H | Tests for the data quality checks | ✅ |
 | I | Orchestration: Databricks job defined as an Asset Bundle, triggered by GitHub Actions | ✅ |
-| J | Bank of England yield curves: fetch, Bronze/Silver/Gold, revisions, DQ, tests | ✅ Built and tested offline; first live run pending |
+| J | Bank of England yield curves: fetch, Bronze/Silver/Gold, revisions, DQ, tests | ✅ |
  
 ## Architecture
  
@@ -277,10 +275,10 @@ python src/ingest/fetch_boe.py --from-file x.zip    # parse a zip already on dis
 Thresholds were calibrated on the December 2026 data, where normal daily moves reached about 14bp and the second difference about 12bp (the steep OIS short end). The UK holiday calendar is generated in code, including substitute days and one-off holidays, and was checked against the published dates for 2020–2023 and 2026–27. The business-day check stays a warning until it has been checked against a full year of archive data.
 
 ### Tests (`tests/tests_boe_checks`)
-The same break-the-data approach as the FX tests, with one test per check, each expecting a specific increase in failures. The curve-kink test expects three, because one bad point bends the curve at itself and at both neighbours. Before going into the repo, every check was run against the real December 2026 data (all pass) and against nine broken copies (each caught), using DuckDB as a stand-in for Spark. The Silver de-duplication, revision logging and MERGE were tested the same way across three simulated daily runs.
+The same break-the-data approach as the FX tests, with one test per check, each expecting a specific increase in failures. The curve-kink test expects three, because one bad point bends the curve at itself and at both neighbours. All 9 tests pass in Databricks. Before going into the repo, every check was also run against the real December 2026 data (all pass) and against nine broken copies (each caught), using DuckDB as a stand-in for Spark, and the Silver de-duplication, revision logging and MERGE were tested the same way across three simulated daily runs.
 
 ### Status and known gaps
-- **Not yet run in Databricks.** Everything above was tested offline against the BoE's real files; the first scheduled run is the live test. It will also show whether the BoE lets GitHub Actions download its files. If it doesn't, the BoE fetch job fails loudly while the ECB part carries on.
+- **Verified live.** The first end-to-end run fetched the BoE file from GitHub Actions, ran all four BoE tasks in Databricks, and passed every error-level check; `tests_boe_checks` passes 9/9 in Databricks. Before that, the parser and checks were tested offline against the BoE's real files.
 - **Daily file only, for now.** The daily file holds the current month, so days published after their month has ended, and the Christmas pause (18 Dec 2026 – 3 Jan 2027, which the BoE backfills), only arrive through the monthly archive files. The archive backfill isn't built yet; until it is, those days show up as `boe_silver_missing_business_days` warnings.
 - **Data source change on 18 December 2026** (Bloomberg/Tradeweb → LSEG/Tullett Prebon). The BoE reports average differences of about 0.5–2bp in testing. Worth watching for a level shift in the first January data and in the revisions table.
 
@@ -346,7 +344,6 @@ The same break-the-data approach as the FX tests, with one test per check, each 
  
 ## Next
 
-- Confirm the BoE part on its first live run, and run `tests_boe_checks` in Databricks
 - BoE monthly archive backfill (fills month-end days and publication pauses, and gives years of history)
 - Run the DQ tests automatically before the bundle is deployed (CI)
 - Unit tests for the fetch scripts (retries, exit codes, weekend handling, BoE format changes)
