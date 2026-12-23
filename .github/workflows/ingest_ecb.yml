@@ -1,24 +1,28 @@
-name: Ingest ECB FX
+name: Ingest market data
+
+# file name kept as ingest_ecb.yml so the README status badge URL doesn't change
 
 on:
   schedule:
-    - cron: "47 15 * * 1-5"   # 15:47 UTC, Mon–Fri (after ECB publishes ~16:00 CET; off the round minute, which GitHub delays most)
+    - cron: "47 15 * * 1-5"   # 15:47 UTC, Mon–Fri (after ECB publishes ~16:00 CET and BoE by noon; off the round minute, which GitHub delays most)
   workflow_dispatch:
     inputs:
       start:
-        description: "Start date YYYY-MM-DD (blank = 10 days ago)"
+        description: "ECB start date YYYY-MM-DD (blank = 10 days ago)"
         required: false
       end:
-        description: "End date YYYY-MM-DD (blank = today)"
+        description: "ECB end date YYYY-MM-DD (blank = today)"
         required: false
 
+env:
+  DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+  DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+
 jobs:
-  ingest:
+  # each source fetches and uploads on its own, so one source failing doesn't stop the other
+  fetch_ecb:
     runs-on: ubuntu-latest
-    timeout-minutes: 30   # covers the fetch plus waiting for the databricks job
-    env:
-      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
-      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
@@ -46,11 +50,38 @@ jobs:
           if [ -d out/ecb_exr ]; then
             databricks fs cp -r out/ecb_exr dbfs:/Volumes/fx/bronze/landing/ecb_exr
           else
-            echo "No new files to upload"
+            echo "No new ECB files to upload"
           fi
 
-      # bronze -> silver -> gold -> dq, waits for it to finish so a failed job fails this run
-      # skipped on weekend/holiday ranges where nothing was uploaded
+  fetch_boe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Fetch Bank of England yield curves
+        run: python src/ingest/fetch_boe.py
+
+      - uses: databricks/setup-cli@main
+
+      - name: Upload to landing Volume
+        run: databricks fs cp -r out/boe_yc dbfs:/Volumes/fx/bronze/landing/boe_yc
+
+  # runs if at least one source landed new files; a failed fetch still turns the whole run red
+  run_pipeline:
+    needs: [fetch_ecb, fetch_boe]
+    if: always() && (needs.fetch_ecb.result == 'success' || needs.fetch_boe.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30   # waits for the databricks job, so a failed task fails this run
+    steps:
+      - uses: databricks/setup-cli@main
+
       - name: Run Databricks pipeline
-        if: hashFiles('out/ecb_exr/**') != ''
         run: databricks jobs run-now ${{ vars.DATABRICKS_JOB_ID }}

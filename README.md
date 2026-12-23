@@ -1,14 +1,16 @@
 # UK Rates & FX Pipeline
 
-[![Ingest ECB FX](https://github.com/rahmanyusuf/uk-rates-fx-pipeline/actions/workflows/ingest_ecb.yml/badge.svg)](https://github.com/rahmanyusuf/uk-rates-fx-pipeline/actions/workflows/ingest_ecb.yml)
+[![Ingest market data](https://github.com/rahmanyusuf/uk-rates-fx-pipeline/actions/workflows/ingest_ecb.yml/badge.svg)](https://github.com/rahmanyusuf/uk-rates-fx-pipeline/actions/workflows/ingest_ecb.yml)
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
 ![Databricks](https://img.shields.io/badge/Databricks-Delta%20Lake-FF3621?logo=databricks&logoColor=white)
 ![PySpark](https://img.shields.io/badge/PySpark-E25A1C?logo=apachespark&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
  
-Work in progress: a pipeline for ECB FX reference rates and Bank of England yield curves on Databricks.
+A daily pipeline for UK market data on Databricks: ECB FX reference rates and Bank of England yield curves.
  
 **Built so far:** a fully automated daily pipeline for ECB euro FX reference rates. It fetches the data, loads it through Bronze → Silver → Gold Delta tables, runs data quality checks and alerts on failure, every weekday with no manual steps. The data quality checks have their own tests.
+
+**New:** Bank of England yield curves (gilt nominal and real curves, implied inflation, OIS) through the same Bronze → Silver → Gold → DQ pattern, with revision tracking. Built and tested against the BoE's published files; the first live run in Databricks is still to come (see [section 8](#8-bank-of-england-yield-curves)).
  
 ## Status
  
@@ -23,34 +25,29 @@ Work in progress: a pipeline for ECB FX reference rates and Bank of England yiel
 | G | Data quality checks | ✅ |
 | H | Tests for the data quality checks | ✅ |
 | I | Orchestration: Databricks job defined as an Asset Bundle, triggered by GitHub Actions | ✅ |
-| — | Bank of England yield curves | Planned |
+| J | Bank of England yield curves: fetch, Bronze/Silver/Gold, revisions, DQ, tests | ✅ Built and tested offline; first live run pending |
  
 ## Architecture
  
 ```
-ECB Data Portal API
+ECB Data Portal API              Bank of England (zip of Excel workbooks)
+        │                                   │
+        ▼                                   ▼
+GitHub Actions (weekdays 15:47 UTC), one job per source:
+  fetch_ecb:  fetch_ecb.py → raw.csv + manifest.json  ─┐
+  fetch_boe:  fetch_boe.py → raw.zip + curves.csv     ─┤  databricks fs cp → Unity Catalog Volume
+              + manifest.json                          │
+  run_pipeline: databricks jobs run-now  ◄─────────────┘  (runs if at least one source landed)
         │
         ▼
-GitHub Actions (weekdays 15:47 UTC)
-  ├─ src/ingest/fetch_ecb.py  →  raw.csv + manifest.json
-  ├─ databricks fs cp         →  Unity Catalog Volume
-  └─ databricks jobs run-now  →  Databricks job (waits for it to finish)
-                                        │
-        ┌───────────────────────────────┘
-        ▼
-Databricks job: bronze → silver → gold → dq   (defined in databricks.yml + resources/)
-        │
-        ▼
-BRONZE  fx.bronze.ecb_exr_raw, fx.bronze.ecb_exr_manifests   (Auto Loader)
-        │  cast, clean, de-duplicate, MERGE
-        ▼
-SILVER  fx.silver.fx_rates
-        │  full rebuild
-        ▼
-GOLD    fx.gold.gbp_rates, fx.gold.gbp_returns
-        │
-        ▼
-DQ      fx.dq.dq_results
+Databricks job (databricks.yml + resources/), two independent chains:
+  ECB:  bronze → silver → gold → dq
+  BoE:  boe_bronze → boe_silver → boe_gold → boe_dq
+
+BRONZE  fx.bronze.ecb_exr_raw, ecb_exr_manifests     fx.bronze.boe_yc_raw, boe_yc_manifests   (Auto Loader)
+SILVER  fx.silver.fx_rates                           fx.silver.boe_yield_curves, boe_yield_curve_revisions
+GOLD    fx.gold.gbp_rates, gbp_returns               fx.gold.boe_curve_changes, uk_rates_daily
+DQ      fx.dq.dq_results (both sources)
 ```
  
 If any step fails, including an error-level data quality check, the GitHub Actions run fails and sends a notification.
@@ -89,7 +86,7 @@ out/ecb_exr/20261217T182615Z/
  
 ## 2. Orchestration (`.github/workflows/ingest_ecb.yml`)
  
-GitHub Actions runs the whole pipeline **Monday–Friday at 15:47 UTC**, after the ECB publishes at around 16:00 CET:
+GitHub Actions runs the whole pipeline **Monday–Friday at 15:47 UTC**, after the ECB publishes at around 16:00 CET and the BoE's daily curves are out (by noon). Each source has its own fetch job, so a failure in one doesn't stop the other from being processed, but the run still turns red. The steps for ECB:
  
 1. Run the fetch script
 2. Upload the run folder to `/Volumes/fx/bronze/landing/ecb_exr/` with the Databricks CLI
@@ -231,6 +228,62 @@ Each test copies the real tables into a separate `fx.dq_test` schema, **breaks t
 
 The real tables are never modified. Tests are run before committing any change to the checks, not as part of the daily job: they test the code, while the daily DQ checks test the data.
  
+## 8. Bank of England yield curves
+
+### Source
+The BoE has no API: it publishes a zip of Excel workbooks. The daily file (`latest-yield-curve-data.zip`) holds the current month's curves for four series, each in a workbook with the same five sheets (forwards and spot, short end and full curve):
+
+| Curve | What it is | Maturities in the spot curve |
+|---|---|---|
+| `nominal` | Government liability (gilt) nominal curve | 0.5 – 40 years |
+| `real` | Index-linked gilt real curve | 2.5 – 40 years |
+| `inflation` | Implied inflation (breakeven) | 2.5 – 40 years |
+| `ois` | Overnight index swap curve | 0.5 – 25 years |
+
+The pipeline uses sheet `4. spot curve`: spot yields at half-year maturities, in percent, continuously compounded.
+
+### Fetch (`src/ingest/fetch_boe.py`)
+Downloads the zip, keeps it byte-for-byte as `raw.zip`, and extracts the four spot curves into one long `curves.csv` (`rate_date, curve, tenor_years, rate_pct, source_file, source_sheet`), plus a manifest with row counts per curve and the zip's hash.
+
+Excel is parsed in the fetch step rather than in Databricks because Auto Loader reads CSV and JSON, not Excel. The untouched zip still lands next to the CSV, so the raw source is kept for lineage.
+
+The parser checks the layout instead of assuming it, and exits 1 (failing the workflow) if the BoE changes the format: a missing workbook or sheet, no maturity row, a non-numeric rate, or a value outside a sanity range. Blank cells are skipped, not treated as errors: the nominal curve has no 6-month point on some days because it isn't estimated there.
+
+```bash
+python src/ingest/fetch_boe.py                      # download today's file
+python src/ingest/fetch_boe.py --from-file x.zip    # parse a zip already on disk
+```
+
+### Bronze, Silver, Gold (`notebooks/*_boe_yc`)
+- **Bronze:** Auto Loader loads each `curves.csv` once into `fx.bronze.boe_yc_raw`, with the manifests in `fx.bronze.boe_yc_manifests`, as for the ECB.
+- **Silver:** `fx.silver.boe_yield_curves`, one row per date, curve and maturity, with rates as `DECIMAL(12,8)`. The daily file repeats the whole month every day, so the latest run wins.
+- **Revisions:** before the MERGE, any point whose value differs from what Silver already holds is written to `fx.silver.boe_yield_curve_revisions` (old value, new value, change in bp, both run IDs). The BoE revises history, through monthly archive updates and the data source change from 18 December 2026, and this makes every change to history visible instead of silently overwriting it.
+- **Gold:** `fx.gold.boe_curve_changes` (every point with its day-on-day change in bp) and `fx.gold.uk_rates_daily` (benchmark 2/5/10/30-year gilt yields, the 10-year real yield, 5- and 10-year breakeven inflation, OIS, the 2s10s and 5s30s spreads, and the gilt–OIS spread).
+
+### Data quality (`src/quality/boe_checks.py`, `notebooks/dq_boe`)
+
+| Check | Severity | What it catches |
+|---|---|---|
+| `boe_bronze_reconciliation` | error | A file only partly loaded |
+| `boe_silver_unique_keys` | error | Duplicate date/curve/maturity |
+| `boe_silver_freshness` | error | No new curve for over 7 days, allowing for known BoE publication pauses |
+| `boe_silver_missing_core_tenors` | error | A benchmark maturity Gold depends on is missing for a curve on a day it has data |
+| `boe_silver_missing_business_days` | warning | A curve missing on a UK business day (England & Wales bank holidays) |
+| `boe_silver_inflation_reconciles` | error | Implied inflation no longer equals nominal minus real |
+| `boe_silver_daily_move_outliers` | warning | A move of more than 25bp in a day at one maturity |
+| `boe_silver_curve_kinks` | warning | A sharp bend between neighbouring maturities (more than 25bp second difference), the usual sign of one bad value |
+| `boe_silver_recent_revisions` | warning | History the BoE revised in the last day |
+
+Thresholds were calibrated on the December 2026 data, where normal daily moves reached about 14bp and the second difference about 12bp (the steep OIS short end). The UK holiday calendar is generated in code, including substitute days and one-off holidays, and was checked against the published dates for 2020–2023 and 2026–27. The business-day check stays a warning until it has been checked against a full year of archive data.
+
+### Tests (`tests/tests_boe_checks`)
+The same break-the-data approach as the FX tests, with one test per check, each expecting a specific increase in failures. The curve-kink test expects three, because one bad point bends the curve at itself and at both neighbours. Before going into the repo, every check was run against the real December 2026 data (all pass) and against nine broken copies (each caught), using DuckDB as a stand-in for Spark. The Silver de-duplication, revision logging and MERGE were tested the same way across three simulated daily runs.
+
+### Status and known gaps
+- **Not yet run in Databricks.** Everything above was tested offline against the BoE's real files; the first scheduled run is the live test. It will also show whether the BoE lets GitHub Actions download its files. If it doesn't, the BoE fetch job fails loudly while the ECB part carries on.
+- **Daily file only, for now.** The daily file holds the current month, so days published after their month has ended, and the Christmas pause (18 Dec 2026 – 3 Jan 2027, which the BoE backfills), only arrive through the monthly archive files. The archive backfill isn't built yet; until it is, those days show up as `boe_silver_missing_business_days` warnings.
+- **Data source change on 18 December 2026** (Bloomberg/Tradeweb → LSEG/Tullett Prebon). The BoE reports average differences of about 0.5–2bp in testing. Worth watching for a level shift in the first January data and in the revisions table.
+
 ## Data notes
  
 **Source:** ECB Data Portal SDMX API, dataset `EXR`, series key `D..EUR.SP00.A` (daily euro reference rates, all currencies).
@@ -253,6 +306,8 @@ The real tables are never modified. Tests are run before committing any change t
 | 2025 | 255 | 30 | 7,650 | 7,650 |
 | 2026 to 17 Dec | 247 | 29 | 7,163 | 7,163 |
  
+- **BoE implied inflation is exactly nominal minus real.** Across all 988 matching points in December 2026 the difference was 0.0, which is what makes it usable as a reconciliation check.
+- **The BoE curves have gaps by design.** The nominal 6-month point is blank from 7 December 2026, and the real and inflation curves start at 2.5 years.
 - **Currencies change over time.** 30 currencies were published in 2025 and 29 in 2026: the Bulgarian lev was removed when Bulgaria adopted the euro on 1 January 2026.
  
 ## Project structure
@@ -266,14 +321,21 @@ The real tables are never modified. Tests are run before committing any change t
 │   ├── bronze_ecb_exr.ipynb
 │   ├── silver_fx_rates.ipynb
 │   ├── gold_fx.ipynb
-│   └── dq_fx.ipynb
+│   ├── dq_fx.ipynb
+│   ├── bronze_boe_yc.ipynb
+│   ├── silver_boe_yc.ipynb
+│   ├── gold_boe_yc.ipynb
+│   └── dq_boe.ipynb
 ├── src/
 │   ├── ingest/
-│   │   └── fetch_ecb.py
+│   │   ├── fetch_ecb.py
+│   │   └── fetch_boe.py
 │   └── quality/
-│       └── fx_checks.py          # DQ checks + TARGET calendar
+│       ├── fx_checks.py          # FX DQ checks + TARGET calendar
+│       └── boe_checks.py         # BoE DQ checks + UK holiday calendar
 ├── tests/
-│   └── tests_dq_checks.ipynb
+│   ├── tests_dq_checks.ipynb
+│   └── tests_boe_checks.ipynb
 ├── resources/
 │   └── fx_pipeline.job.yml       # the Databricks job definition
 ├── databricks.yml                # Asset Bundle config
@@ -283,10 +345,11 @@ The real tables are never modified. Tests are run before committing any change t
 ```
  
 ## Next
- 
-- Add a spike-and-revert check: a large move reversed the next day is the signature of a bad data point, whereas real moves persist
-- Unit tests for the fetch script (retries, exit codes, weekend handling)
-- Bank of England yield curves
+
+- Confirm the BoE part on its first live run, and run `tests_boe_checks` in Databricks
+- BoE monthly archive backfill (fills month-end days and publication pauses, and gives years of history)
+- Run the DQ tests automatically before the bundle is deployed (CI)
+- Unit tests for the fetch scripts (retries, exit codes, weekend handling, BoE format changes)
 
 ## License
 
