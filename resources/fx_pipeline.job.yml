@@ -44,6 +44,49 @@ resources:
             source: WORKSPACE
           run_if: ALL_SUCCESS
           timeout_seconds: 0
+        # bank of england chain - independent of the ecb chain, so one failing doesn't block the other
+        - task_key: boe_bronze
+          disabled: false
+          email_notifications: {}
+          notebook_task:
+            notebook_path: ../notebooks/bronze_boe_yc.ipynb
+            source: WORKSPACE
+          run_if: ALL_SUCCESS
+          timeout_seconds: 0
+          webhook_notifications: {}
+        - task_key: boe_silver
+          depends_on:
+            - task_key: boe_bronze
+          disabled: false
+          email_notifications: {}
+          notebook_task:
+            notebook_path: ../notebooks/silver_boe_yc.ipynb
+            source: WORKSPACE
+          run_if: ALL_SUCCESS
+          timeout_seconds: 0
+          webhook_notifications: {}
+        - task_key: boe_gold
+          depends_on:
+            - task_key: boe_silver
+          disabled: false
+          email_notifications: {}
+          notebook_task:
+            notebook_path: ../notebooks/gold_boe_yc.ipynb
+            source: WORKSPACE
+          run_if: ALL_SUCCESS
+          timeout_seconds: 0
+          webhook_notifications: {}
+        - task_key: boe_dq
+          depends_on:
+            - task_key: boe_gold
+          disabled: false
+          email_notifications: {}
+          notebook_task:
+            notebook_path: ../notebooks/dq_boe.ipynb
+            source: WORKSPACE
+          run_if: ALL_SUCCESS
+          timeout_seconds: 0
+          webhook_notifications: {}
       email_notifications:
         on_failure:
           - rahman-yusuf@outlook.com
