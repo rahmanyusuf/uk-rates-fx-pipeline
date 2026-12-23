@@ -261,9 +261,10 @@ CHECKS = [
         """
         WITH k AS (
             SELECT curve, rate_date, tenor_years,
-                   (LAG(rate_pct) OVER w - 2 * rate_pct + LEAD(rate_pct) OVER w) * 100 AS second_diff_bp,
-                   tenor_years - LAG(tenor_years) OVER w AS gap_before,
-                   LEAD(tenor_years) OVER w - tenor_years AS gap_after
+                   -- window calls in brackets: Spark reads `OVER w - x` as an identifier named w-x
+                   ((LAG(rate_pct) OVER w) - 2 * rate_pct + (LEAD(rate_pct) OVER w)) * 100 AS second_diff_bp,
+                   tenor_years - (LAG(tenor_years) OVER w) AS gap_before,
+                   (LEAD(tenor_years) OVER w) - tenor_years AS gap_after
             FROM {silver}
             WINDOW w AS (PARTITION BY curve, rate_date ORDER BY tenor_years)
         )
